@@ -186,6 +186,9 @@ func canBeNumber(q query) bool {
 // or positional result.
 func positionalCondition(n node) bool {
 	switch v := n.(type) {
+	case *groupNode:
+		// A parenthesized predicate is positional when its inner expression is.
+		return positionalCondition(v.Input)
 	case *operandNode:
 		_, ok := v.Val.(float64)
 		return ok

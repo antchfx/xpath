@@ -34,6 +34,10 @@ func TestPositionalCondition(t *testing.T) {
 		{"!= non-positional", newOperatorNode("!=", newOperandNode("a"), newOperandNode("b")), false},
 		{"position()=1", newOperatorNode("=", newFunctionNode("position", "", nil), newOperandNode(float64(1))), true},
 		{"last()-1", newOperatorNode("-", newFunctionNode("last", "", nil), newOperandNode(float64(1))), true},
+		{"(last())", newGroupNode(newFunctionNode("last", "", nil)), true},
+		{"(position()=1)", newGroupNode(newOperatorNode("=", newFunctionNode("position", "", nil), newOperandNode(float64(1)))), true},
+		{"(number('1'))", newGroupNode(newFunctionNode("number", "", []node{newOperandNode("1")})), true},
+		{"(name())", newGroupNode(newFunctionNode("name", "", nil)), false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -216,4 +220,23 @@ func TestPositionalPredicateDocumentOrder(t *testing.T) {
 	// (XPath 1.0 section 3.3).
 	test_xpath_elements(t, doc, `(//item[last()])[1]`, 6)
 	test_xpath_elements(t, doc, `(//item[2])[last()]`, 8)
+}
+
+// https://github.com/antchfx/xpath/issues/195
+func TestParenthesizedPositionalPredicate(t *testing.T) {
+	// Parentheses around a positional predicate must not change which
+	// nodes a // step selects. Each parent contributes one node.
+	doc := createElement(0, "",
+		createElement(1, "div",
+			createElement(2, "p"),
+			createElement(3, "p")),
+		createElement(4, "div",
+			createElement(5, "p"),
+			createElement(6, "p")))
+	test_xpath_elements(t, doc, `//p[number('1')]`, 2, 5)
+	test_xpath_elements(t, doc, `//p[(number('1'))]`, 2, 5)
+	test_xpath_elements(t, doc, `//p[last()]`, 3, 6)
+	test_xpath_elements(t, doc, `//p[(last())]`, 3, 6)
+	test_xpath_elements(t, doc, `//p[position()=1]`, 2, 5)
+	test_xpath_elements(t, doc, `//p[(position()=1)]`, 2, 5)
 }
