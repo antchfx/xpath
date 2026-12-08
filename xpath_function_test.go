@@ -201,6 +201,20 @@ func Test_func_string_join(t *testing.T) {
 	test_xpath_eval(t, book_example, `string-join(//book/@category, ";")`, "cooking;children;web;web")
 }
 
+func Test_func_string_join_concurrent(t *testing.T) {
+	expr, err := Compile(`string-join(//book/@category, ";")`)
+	assertNoErr(t, err)
+
+	// Reuse one compiled expression with independent navigators.
+	result := make(chan interface{})
+	go func() {
+		result <- expr.Evaluate(createNavigator(book_example))
+	}()
+	empty := expr.Evaluate(createNavigator(empty_example))
+	assertEqual(t, "cooking;children;web;web", <-result)
+	assertEqual(t, "", empty)
+}
+
 func Test_func_string_length(t *testing.T) {
 	test_xpath_eval(t, empty_example, `string-length("Harp not on that string, madam; that is past.")`, float64(45))
 	test_xpath_eval(t, empty_example, `string-length(normalize-space(' abc '))`, float64(3))
