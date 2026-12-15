@@ -563,10 +563,6 @@ func (d *descendantQuery) position() int {
 	return d.posit
 }
 
-func (d *descendantQuery) depth() int {
-	return d.level
-}
-
 // contextSize returns the number of nodes the query selects on the
 // descendant or descendant-or-self axis of the current context node.
 func (d *descendantQuery) contextSize() int {
@@ -1020,9 +1016,8 @@ type filterQuery struct {
 	Predicate  query
 	Positional bool
 
-	posit    int
-	positmap map[int]int
-	ctx      NodeNavigator
+	posit int
+	ctx   NodeNavigator
 }
 
 // positionIterator is the iterator a positional predicate is evaluated with.
@@ -1064,9 +1059,6 @@ func (f *filterQuery) position() int {
 }
 
 func (f *filterQuery) Select(t iterator) NodeNavigator {
-	if f.positmap == nil {
-		f.positmap = make(map[int]int)
-	}
 	// The predicate is evaluated with t.Current() moved to each node. Move it
 	// back afterwards, so the other operands of an expression like
 	// tag[@k] = @id are still evaluated against the original context node.
@@ -1085,11 +1077,7 @@ func (f *filterQuery) Select(t iterator) NodeNavigator {
 		ok := f.do(t)
 		t.Current().MoveTo(f.ctx)
 		if ok {
-			// fix https://github.com/antchfx/htmlquery/issues/26
-			// Calculate and keep the each of matching node's position in the same depth.
-			level := getNodeDepth(f.Input)
-			f.positmap[level]++
-			f.posit = f.positmap[level]
+			f.posit++
 			return node
 		}
 	}
@@ -1097,8 +1085,8 @@ func (f *filterQuery) Select(t iterator) NodeNavigator {
 
 func (f *filterQuery) Evaluate(t iterator) interface{} {
 	f.Input.Evaluate(t)
-	// Reset the position map when re-evaluating to ensure clean state
-	f.positmap = nil
+	// Reset the position when re-evaluating to ensure clean state
+	f.posit = 0
 	return f
 }
 
@@ -1878,16 +1866,6 @@ func getContextSize(q query) (int, bool) {
 		return s.contextSize(), true
 	}
 	return 0, false
-}
-
-func getNodeDepth(q query) int {
-	type Depth interface {
-		depth() int
-	}
-	if count, ok := q.(Depth); ok {
-		return count.depth()
-	}
-	return 0
 }
 
 func getXPathType(i interface{}) resultType {

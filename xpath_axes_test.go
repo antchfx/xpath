@@ -43,6 +43,32 @@ func Test_descendant_last(t *testing.T) {
 	test_xpath_elements(t, employee_example, `//employee[@id=2]/descendant-or-self::*[last()-3]`, 8)
 }
 
+func Test_descendant_position_after_predicate(t *testing.T) {
+	// On the descendant axis, a positional predicate after another predicate
+	// counts the nodes the first predicate keeps over the whole axis, not
+	// separately for each depth.
+	/*
+		<r>
+			<p><b id="1"/><b id="2"/></p>
+			<p><b id="3"/><q><b id="4"/><b id="5"/></q></p>
+		</r>
+	*/
+	b := func(line int, id string) *TNode {
+		return createElementAttr(line, "b", map[string]string{"id": id})
+	}
+	doc := createElement(0, "", createElement(1, "r",
+		createElement(2, "p", b(3, "1"), b(4, "2")),
+		createElement(5, "p", b(6, "3"), createElement(7, "q", b(8, "4"), b(9, "5")))))
+	test_xpath_elements(t, doc, `/r/descendant::b[@id][4]`, 8)
+	test_xpath_elements(t, doc, `/r/descendant::b[@id][3]`, 6)
+	test_xpath_elements(t, doc, `/r/descendant::*[@id][position()=5]`, 9)
+	test_xpath_elements(t, doc, `/r/descendant-or-self::*[true()][6]`, 6)
+	test_xpath_elements(t, doc, `/r/descendant::b[@id][last()]`, 9)
+	// "//" still counts the position for each parent.
+	test_xpath_elements(t, doc, `/r//b[@id][1]`, 3, 6, 8)
+	test_xpath_elements(t, doc, `/r//b[@id][2]`, 4, 9)
+}
+
 func Test_descendant_or_self_node_test(t *testing.T) {
 	// "//step" expands to descendant-or-self::node()/step, but an explicit
 	// descendant-or-self step with a name test is a different expression: the
