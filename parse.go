@@ -434,6 +434,9 @@ func (p *parser) parseStep(n node) (opnd node) {
 
 // Expr ::= '(' Step ("," Step)* ')'
 func (p *parser) parseSequence(n node) (opnd node) {
+	if p.d = p.d + 1; p.d > 200 {
+		panic("the xpath query is too complex(depth > 200)")
+	}
 	p.skipItem(itemLParens)
 	opnd = p.parseStep(n)
 	for {
@@ -445,6 +448,7 @@ func (p *parser) parseSequence(n node) (opnd node) {
 		opnd = newOperatorNode("|", opnd, opnd2)
 	}
 	p.skipItem(itemRParens)
+	p.d--
 	return opnd
 }
 

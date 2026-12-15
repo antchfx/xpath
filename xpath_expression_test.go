@@ -3,8 +3,16 @@ package xpath
 import (
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 )
+
+func TestCompileDeepNestedParentheses(t *testing.T) {
+	_, err := Compile("a/" + strings.Repeat("(", 300))
+	if err == nil || !strings.Contains(err.Error(), "too complex") {
+		t.Fatalf("expected depth error, got %v", err)
+	}
+}
 
 func TestPositionKeepsStepWhenPredicateHasAPath(t *testing.T) {
 	root := createElement(1, "",
