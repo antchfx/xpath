@@ -221,7 +221,13 @@ func (b *builder) processFilter(root *filterNode, flags flag, props *builderProp
 
 	// Inspect the condition AST to decide whether to set flagsEnum.Filter.
 	// Positional predicates cannot be compiled into a descendantQuery.
-	inputFlags := flags
+	//
+	// SmartDesc lets a descendant step skip the subtree of each node it
+	// selects, because the descendant step after it visits that subtree
+	// anyway. That only holds when every selected node reaches the next
+	// step: the predicate can drop a node, as in descendant::*[@id]//c, or
+	// count the skipped nodes, as in descendant::*[2]//c.
+	inputFlags := flags &^ flagsEnum.SmartDesc
 	if positionalCondition(root.Condition) {
 		inputFlags |= flagsEnum.Filter
 	}
