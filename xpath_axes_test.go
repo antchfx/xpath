@@ -392,3 +392,28 @@ func TestScalarReverseAxisResetsPerContext(t *testing.T) {
 	}
 	test_xpath_eval(t, doc, `string(//missing/ancestor::*)`, "")
 }
+
+func Test_descendant_predicate_before_descendant_step(t *testing.T) {
+	// A predicate on a descendant step is applied to every node of the step,
+	// also when a descendant step follows and visits the subtrees of those
+	// nodes. A node the predicate drops does not hide its own subtree.
+	/*
+		<r>
+			<a><b id="1"><c/></b></a>
+			<d/>
+		</r>
+	*/
+	doc := createElement(0, "", createElement(1, "r",
+		createElement(2, "a", createElementAttr(3, "b", map[string]string{"id": "1"}, createElement(4, "c"))),
+		createElement(5, "d")))
+	test_xpath_elements(t, doc, `/r/descendant::*[@id]//c`, 4)
+	test_xpath_elements(t, doc, `/r/descendant::*[@id]/descendant::*`, 4)
+	test_xpath_elements(t, doc, `/r/descendant-or-self::*[@id]/descendant-or-self::*`, 3, 4)
+	test_xpath_elements(t, doc, `/r/descendant::*[not(self::a)]//c`, 4)
+	test_xpath_eval(t, doc, `count(/r/descendant::*[@id]//c)`, float64(1))
+	// The position counts every node of the step.
+	test_xpath_elements(t, doc, `/r/descendant::*[2]/descendant-or-self::*`, 3, 4)
+	test_xpath_elements(t, doc, `/r/descendant-or-self::*[3]//*`, 4)
+	test_xpath_elements(t, doc, `/r/descendant-or-self::*[last()]//*`)
+	test_xpath_elements(t, doc, `/r/descendant-or-self::node()[last()]//*`)
+}
