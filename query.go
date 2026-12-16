@@ -1571,7 +1571,11 @@ func (d *descendantOverDescendantQuery) Select(t iterator) NodeNavigator {
 				d.posit = 1
 				return d.currentNode
 			}
-			d.moveToFirstChild()
+			// The input node itself is not on the descendant axis. Without
+			// a child there is nothing to select for it.
+			if !d.moveToFirstChild() {
+				continue
+			}
 		} else if !d.moveUpUntilNext() {
 			continue
 		}
