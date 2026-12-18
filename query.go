@@ -1617,6 +1617,11 @@ type mergeQuery struct {
 func (m *mergeQuery) Select(t iterator) NodeNavigator {
 	if m.iterator == nil {
 		var list []NodeNavigator
+		// The child step is selected with t.Current() moved to each input
+		// node. Move it back to the context node before the next input node
+		// and at the end, so that in p[q/a[1] = @id] the @id is evaluated
+		// against p and not against the last q.
+		ctx := t.Current().Copy()
 		for {
 			root := m.Input.Select(t)
 			if root == nil {
@@ -1628,6 +1633,7 @@ func (m *mergeQuery) Select(t iterator) NodeNavigator {
 			for node := m.Child.Select(t); node != nil; node = m.Child.Select(t) {
 				list = append(list, node.Copy())
 			}
+			t.Current().MoveTo(ctx)
 		}
 
 		if len(list) > 1 {

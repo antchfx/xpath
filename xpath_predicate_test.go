@@ -154,6 +154,29 @@ func TestNestedPredicateKeepsContextNode(t *testing.T) {
 	test_xpath_eval(t, doc, `count(//p[a[@x] = @id])`, float64(2))
 }
 
+func TestPositionalStepKeepsContextNode(t *testing.T) {
+	// In p[q/a[1] = @id], the step a[1] is selected for each q, and @id is
+	// still evaluated against p afterwards.
+	/*
+		<r>
+			<p id="1"><q><a>1</a></q></p>
+			<p id="2"><q><a>1</a></q></p>
+		</r>
+	*/
+	p := func(line int, id string) *TNode {
+		return createElementAttr(line, "p", map[string]string{"id": id},
+			createElement(line+1, "q", createElement(line+2, "a", createNode("1", TextNode))))
+	}
+	doc := createElement(0, "", createElement(1, "r", p(2, "1"), p(5, "2")))
+	test_xpath_elements(t, doc, `//p[q/a[1] = @id]`, 2)
+	test_xpath_elements(t, doc, `//p[q/a[last()] = @id]`, 2)
+	test_xpath_elements(t, doc, `//p[string(q/a[1]) = @id]`, 2)
+	test_xpath_elements(t, doc, `//p[number(q/a[1]) = @id]`, 2)
+	test_xpath_elements(t, doc, `//p[contains(q/a[1], @id)]`, 2)
+	test_xpath_elements(t, doc, `//p[concat(.//a[1], '-', @id) = '1-1']`, 2)
+	test_xpath_eval(t, doc, `count(//p[q/a[1] = @id])`, float64(1))
+}
+
 func TestChainedPredicateOnGroupedExpression(t *testing.T) {
 	test_xpath_count(t, employee_example, `(//employee)[1][false()]`, 0)
 	test_xpath_count(t, employee_example, `(//employee)[2][false()]`, 0)
