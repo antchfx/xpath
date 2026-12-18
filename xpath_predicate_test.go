@@ -310,3 +310,27 @@ func TestParenthesizedPositionalPredicate(t *testing.T) {
 	test_xpath_elements(t, doc, `//p[position()=1]`, 2, 5)
 	test_xpath_elements(t, doc, `//p[(position()=1)]`, 2, 5)
 }
+
+func TestGroupPositionInPredicate(t *testing.T) {
+	// In p[(a[@x])[1]], the group is evaluated again for each p, so the
+	// position must start over for every context node.
+	doc := createElement(0, "", createElement(1, "r",
+		createElement(2, "p",
+			createElement(3, "a"),
+			createElementAttr(4, "a", map[string]string{"x": "1"}),
+			createElementAttr(5, "a", map[string]string{"x": "2"})),
+		createElement(6, "p",
+			createElementAttr(7, "a", map[string]string{"x": "3"}),
+			createElement(8, "a"),
+			createElementAttr(9, "a", map[string]string{"x": "4"}))))
+	test_xpath_elements(t, doc, `//p[(a[@x])[1]]`, 2, 6)
+	test_xpath_elements(t, doc, `//p[(a[@x])[2]]`, 2, 6)
+	test_xpath_elements(t, doc, `//p[(a)[position()=2]]`, 2, 6)
+	test_xpath_elements(t, doc, `//p[(a[@x])[1]/@x = '3']`, 6)
+	test_xpath_elements(t, doc, `//p[(a)[3]/@x = '4']`, 6)
+	test_xpath_elements(t, doc, `//p[(a/@x)[1] = '3']`, 6)
+	test_xpath_elements(t, doc, `//p[(.//a)[1]]`, 2, 6)
+	test_xpath_elements(t, doc, `//a[(preceding-sibling::a)[1]]`, 4, 5, 8, 9)
+	test_xpath_elements(t, doc, `//a[(ancestor::*)[1]]`, 3, 4, 5, 7, 8, 9)
+	test_xpath_eval(t, doc, `count(//p[(a)[1]])`, float64(2))
+}
