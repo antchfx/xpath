@@ -375,6 +375,23 @@ func Test_func_translate(t *testing.T) {
 	test_xpath_eval(t, empty_example, `translate("日本語", "日語", "ab")`, "a本b")
 }
 
+func TestTranslateDynamic(t *testing.T) {
+	// Use concat to exercise the non-literal path. The first occurrence
+	// of 日 wins, 語 is deleted and unmapped characters pass through.
+	test_xpath_eval(t, empty_example, `translate("日本語!", concat("日", "日本語"), "aX月")`, "a月!")
+	test_xpath_eval(t, empty_example, `translate("abc", concat("", ""), "xy")`, "abc")
+}
+
+func BenchmarkTranslateDynamic(b *testing.B) {
+	expr := MustCompile(`translate("日本語!", concat("日", "日本語"), "aX月")`)
+	nav := createNavigator(createNode("", RootNode))
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		expr.Evaluate(nav)
+	}
+}
+
 func Test_func_translate_const(t *testing.T) {
 	doc := createNode("", RootNode)
 	root := doc.createChildNode("root", ElementNode)
