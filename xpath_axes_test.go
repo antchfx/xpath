@@ -270,6 +270,25 @@ func Test_following(t *testing.T) {
 	test_xpath_elements(t, employee_example, `//employee[@id=1]/following::*`, 8, 9, 10, 11, 13, 14, 15, 16)
 }
 
+func TestAxisTraversalKeepsPredicateContext(t *testing.T) {
+	for _, tc := range []struct {
+		expr string
+		want []int
+	}{
+		// The employees have distinct IDs, so neither axis can contain a match.
+		{`//employee[following::employee/@id = @id]`, nil},
+		{`//employee[preceding::employee/@id = @id]`, nil},
+		{`//employee[following::employee/@id > @id]`, []int{3, 8}},
+		{`//employee[preceding::employee/@id < @id]`, []int{8, 13}},
+		{`//employee[count(following::employee) = 3 - @id]`, []int{3, 8, 13}},
+		{`//employee[count(preceding::employee) = @id - 1]`, []int{3, 8, 13}},
+	} {
+		t.Run(tc.expr, func(t *testing.T) {
+			test_xpath_elements(t, employee_example, tc.expr, tc.want...)
+		})
+	}
+}
+
 func Test_following_position(t *testing.T) {
 	// Positions count across all the following nodes of the context node,
 	// not from 1 again in each following subtree.
