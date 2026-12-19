@@ -649,6 +649,8 @@ func (f *followingQuery) Select(t iterator) NodeNavigator {
 					}
 				}
 			} else {
+				// Traverse each subtree without moving the caller's context node.
+				subtree := iteratorFunc(func() NodeNavigator { return node })
 				var q *descendantQuery // descendant query
 				f.iterator = func() NodeNavigator {
 					for {
@@ -663,9 +665,8 @@ func (f *followingQuery) Select(t iterator) NodeNavigator {
 								Input:     &contextQuery{},
 								Predicate: f.Predicate,
 							}
-							t.Current().MoveTo(node)
 						}
-						if node := q.Select(t); node != nil {
+						if node := q.Select(subtree); node != nil {
 							f.posit++
 							return node
 						}
@@ -801,6 +802,7 @@ func (p *precedingQuery) Select(t iterator) NodeNavigator {
 				// subtree in document order; they are returned from the end
 				// so that the axis is walked in reverse document order.
 				var nodes []NodeNavigator
+				subtree := iteratorFunc(func() NodeNavigator { return node })
 				p.iterator = func() NodeNavigator {
 					for len(nodes) == 0 {
 						for !node.MoveToPrevious() {
@@ -813,8 +815,7 @@ func (p *precedingQuery) Select(t iterator) NodeNavigator {
 							Input:     &contextQuery{},
 							Predicate: p.Predicate,
 						}
-						t.Current().MoveTo(node)
-						for n := q.Select(t); n != nil; n = q.Select(t) {
+						for n := q.Select(subtree); n != nil; n = q.Select(subtree) {
 							nodes = append(nodes, n.Copy())
 						}
 					}
