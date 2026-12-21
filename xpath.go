@@ -108,7 +108,7 @@ func (t *NodeIterator) MoveNext() bool {
 func Select(root NodeNavigator, expr string) *NodeIterator {
 	exp, err := Compile(expr)
 	if err != nil {
-		panic(err)
+		return nil
 	}
 	return exp.Select(root)
 }

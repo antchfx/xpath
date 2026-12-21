@@ -1219,3 +1219,10 @@ func TestFractionalNumberLiterals(t *testing.T) {
 	test_xpath_count(t, doc, "//item[score = .25]", 1)
 	test_xpath_values(t, doc, "//item[score > .5]/score", "0.75")
 }
+
+func TestRegressionIssue110(t *testing.T) {
+    var nilNav NodeNavigator = nil
+    if got := Select(nilNav, ""); got != nil {
+        t.Fatalf("expected nil iterator for empty expression, got %#v", got)
+    }
+}
