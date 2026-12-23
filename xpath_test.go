@@ -354,6 +354,78 @@ func TestNamespacePrefixQuery(t *testing.T) {
 	assertEqual(t, "book3", nodes[1].Value())
 }
 
+func TestNamespaceWildcard(t *testing.T) {
+	/*
+		<?xml version="1.0" encoding="UTF-8"?>
+		<root>
+			<a:one xmlns:a="ns1">1</a:one>
+			<a:two xmlns:a="ns1">2</a:two>
+			<b:one xmlns:b="ns2">3</b:one>
+			<one>4</one>
+			<item xmlns:a="ns1" xmlns:b="ns2" a:id="5" a:ref="6" b:id="7" id="8"/>
+		</root>
+	*/
+	doc := createNode("", RootNode)
+	root := doc.createChildNode("root", ElementNode)
+	a1 := root.createChildNode("a:one", ElementNode)
+	a1.addAttribute("xmlns:a", "ns1")
+	a1.createChildNode("1", TextNode)
+	a2 := root.createChildNode("a:two", ElementNode)
+	a2.addAttribute("xmlns:a", "ns1")
+	a2.createChildNode("2", TextNode)
+	b1 := root.createChildNode("b:one", ElementNode)
+	b1.addAttribute("xmlns:b", "ns2")
+	b1.createChildNode("3", TextNode)
+	root.createChildNode("one", ElementNode).createChildNode("4", TextNode)
+	item := root.createChildNode("item", ElementNode)
+	item.addAttribute("xmlns:a", "ns1")
+	item.addAttribute("xmlns:b", "ns2")
+	item.addAttribute("a:id", "5")
+	item.addAttribute("a:ref", "6")
+	item.addAttribute("b:id", "7")
+	item.addAttribute("id", "8")
+
+	check := func(expr string, namespaces map[string]string, want string) {
+		exp, err := CompileWithNS(expr, namespaces)
+		assertNoErr(t, err)
+		if got := joinValues(iterateNodes(exp.Select(createNavigator(doc)))); got != want {
+			t.Errorf("%s with namespaces %v: got %q, want %q", expr, namespaces, got, want)
+		}
+	}
+
+	for _, tt := range []struct{ expr, want string }{
+		{`//a:*`, "1,2"},
+		{`/root/b:*`, "3"},
+		{`/root/a:*[2]`, "2"},
+		{`/root/a:one/following-sibling::a:*`, "2"},
+		{`//a:* | //b:*`, "1,2,3"},
+		{`//item/@a:*`, "5,6"},
+		{`//@b:*`, "7"},
+		{`//*[@b:*]/@id`, "8"},
+		{`//one/a:*`, ""},
+		{`//one/@a:*`, ""},
+		// The token after the wildcard is a name too.
+		{`/root/*[self::a:* or self::b:*]`, "1,2,3"},
+		{`/root[a:* and b:*]/one`, "4"},
+		{`//item[@a:* and @b:*]/@id`, "8"},
+		// An exact name still has to match.
+		{`//a:one`, "1"},
+		{`//item/@a:id`, "5"},
+		{`//one`, "4"},
+	} {
+		check(tt.expr, nil, tt.want) // same as Compile
+		check(tt.expr, map[string]string{"a": "ns1", "b": "ns2"}, tt.want)
+	}
+
+	// With namespace bindings the URI decides, not the prefix in the document.
+	check(`//x:*`, map[string]string{"x": "ns1"}, "1,2")
+	check(`//@x:*`, map[string]string{"x": "ns1"}, "5,6")
+	check(`//a:*`, map[string]string{"a": "ns2"}, "3")
+	check(`//x:*`, map[string]string{"x": "ns3"}, "")
+	_, err := CompileWithNS(`//u:*`, map[string]string{"a": "ns1"})
+	assertErr(t, err)
+}
+
 func TestMustCompile(t *testing.T) {
 	expr := MustCompile("//")
 	assertTrue(t, expr != nil)
