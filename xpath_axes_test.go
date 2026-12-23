@@ -370,6 +370,27 @@ func TestReverseAxisNodeSetScalarOrder(t *testing.T) {
 	}
 }
 
+func TestReverseAxisGroupPosition(t *testing.T) {
+	// A predicate on a parenthesized expression filters the node-set in
+	// document order, even when the expression ends with a reverse axis
+	// (XPath 1.0 section 3.3).
+	test_xpath_elements(t, employee_example, `(//employee[@id=3]/name/ancestor::*)[1]`, 2)
+	test_xpath_elements(t, employee_example, `(//employee[@id=3]/name/ancestor::*)[last()]`, 13)
+	test_xpath_elements(t, employee_example, `(//employee[@id=3]/name/ancestor-or-self::*)[1]`, 2)
+	test_xpath_elements(t, employee_example, `(//employee[@id=3]/name/ancestor-or-self::*)[last()]`, 14)
+	test_xpath_elements(t, employee_example, `(//employee[@id=3]/preceding::*)[1]`, 3)
+	test_xpath_elements(t, employee_example, `(//employee[@id=3]/preceding::*)[position()<3]`, 3, 4)
+	test_xpath_elements(t, employee_example, `(//employee[@id=3]/preceding::*)[last()]`, 11)
+	test_xpath_elements(t, employee_example, `(//employee[@id=3]/preceding-sibling::*)[1]`, 3)
+	test_xpath_elements(t, employee_example, `(//employee[@id=3]/preceding-sibling::*)[last()]`, 8)
+	test_xpath_elements(t, employee_example, `(//email/preceding-sibling::*)[1]`, 4)
+	test_xpath_elements(t, employee_example, `(//employee[@id=3]/preceding-sibling::*)`, 3, 8)
+	test_xpath_elements(t, employee_example, `//employee[(preceding-sibling::employee)[1][@id=1]]`, 8, 13)
+	// Without the parentheses, the predicate counts along the reverse axis.
+	test_xpath_elements(t, employee_example, `//employee[@id=3]/name/ancestor::*[1]`, 13)
+	test_xpath_elements(t, employee_example, `//employee[@id=3]/preceding-sibling::*[1]`, 8)
+}
+
 func TestScalarReverseAxisResetsPerContext(t *testing.T) {
 	doc := createNode("", RootNode)
 	root := doc.createChildNode("root", ElementNode)
