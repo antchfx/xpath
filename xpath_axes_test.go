@@ -34,6 +34,25 @@ func Test_descendant_or_self(t *testing.T) {
 	test_xpath_count(t, employee_example, `//descendant-or-self::employee`, 3)
 }
 
+func Test_descendant_of_childless_node(t *testing.T) {
+	// A node without children has no descendants, also when a descendant
+	// step follows the descendant step.
+	/*
+		<r>
+			<b/>
+			<a><b><b/></b></a>
+		</r>
+	*/
+	doc := createElement(0, "", createElement(1, "r",
+		createElement(2, "b"),
+		createElement(3, "a", createElement(4, "b", createElement(5, "b")))))
+	test_xpath_elements(t, doc, `/r/b/descendant::b`)
+	test_xpath_elements(t, doc, `/r/b/descendant::b//self::*`)
+	test_xpath_elements(t, doc, `/r/b/descendant::*/descendant-or-self::*`)
+	test_xpath_elements(t, doc, `/r/*/descendant::b//self::*`, 4, 5)
+	test_xpath_eval(t, doc, `count(/r/b/descendant::*//self::node())`, float64(0))
+}
+
 func Test_descendant_last(t *testing.T) {
 	// last() is the number of nodes the step selects on the axis of the
 	// context node (XPath 1.0 section 2.4).
