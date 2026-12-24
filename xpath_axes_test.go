@@ -326,6 +326,22 @@ func Test_preceding_sibling(t *testing.T) {
 	test_xpath_elements(t, employee_example, `//employee[@id=3]/preceding-sibling::*`, 8, 3)
 }
 
+func Test_following_preceding_of_attribute(t *testing.T) {
+	// An attribute comes before the children of its element in document
+	// order and is not their ancestor, so its following axis begins with
+	// them; its preceding axis is that of its element (XPath 1.0 section 5).
+	test_xpath_elements(t, employee_example, `//employee[@id=1]/@id/following::*`, 4, 5, 6, 8, 9, 10, 11, 13, 14, 15, 16)
+	test_xpath_elements(t, employee_example, `//employee[@id=1]/@id/following::*[1]`, 4)
+	test_xpath_elements(t, employee_example, `//employee[@id=1]/@id/following::*[last()]`, 16)
+	test_xpath_count(t, employee_example, `//employee[@id=1]/@id/following::*[last()=11]`, 11)
+	test_xpath_elements(t, employee_example, `//name/@from/following::*[1]`, 10)
+	test_xpath_elements(t, employee_example, `//employee[@id=2]/@id/preceding::*`, 6, 5, 4, 3)
+	test_xpath_elements(t, employee_example, `//employee[@id=2]/@id/preceding::*[1]`, 6)
+	test_xpath_elements(t, employee_example, `//employee[@id=2]/@id/preceding::*[last()]`, 3)
+	test_xpath_count(t, employee_example, `//employee[@id=1]/@id/following-sibling::node()`, 0)
+	test_xpath_count(t, employee_example, `//employee[@id=1]/@id/preceding-sibling::node()`, 0)
+}
+
 func Test_namespace(t *testing.T) {
 	// TODO
 }
