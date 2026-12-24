@@ -209,7 +209,32 @@ func positionalCondition(n node) bool {
 		case "+", "-", "*", "div", "mod":
 			return true
 		}
-		return positionalCondition(v.Left) || positionalCondition(v.Right)
+		// A comparison or a logical operator produces a boolean. A number in
+		// it, as in a[count(b) = 1], is not compared with the position.
+		return usesPosition(v.Left) || usesPosition(v.Right)
+	default:
+		return false
+	}
+}
+
+// usesPosition reports whether an AST node inside a condition calls position()
+// or last() for the step the condition filters.
+func usesPosition(n node) bool {
+	switch v := n.(type) {
+	case *groupNode:
+		return usesPosition(v.Input)
+	case *functionNode:
+		if v.FuncName == "position" || v.FuncName == "last" {
+			return true
+		}
+		for _, arg := range v.Args {
+			if usesPosition(arg) {
+				return true
+			}
+		}
+		return false
+	case *operatorNode:
+		return usesPosition(v.Left) || usesPosition(v.Right)
 	default:
 		return false
 	}
@@ -230,6 +255,13 @@ func (b *builder) processFilter(root *filterNode, flags flag, props *builderProp
 	inputFlags := flags &^ flagsEnum.SmartDesc
 	if positionalCondition(root.Condition) {
 		inputFlags |= flagsEnum.Filter
+	}
+	// SmartDesc skips the nodes inside a selected node, because the next step
+	// reaches them anyway. That does not hold if the predicate drops the
+	// selected node. A position after another predicate, as in a[@x][2], is
+	// counted per depth, so its input stays as it is.
+	if first && !(positionalCondition(root.Condition) && root.Input.Type() == nodeFilter) {
+		inputFlags &^= flagsEnum.SmartDesc
 	}
 
 	savedInput := b.firstInput
