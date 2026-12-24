@@ -1198,12 +1198,31 @@ func (c *constantQuery) Properties() queryProp {
 
 type groupQuery struct {
 	posit int
+	// buffer holds the nodes of a reverse-axis Input in document order.
+	buffer []NodeNavigator
+	read   bool
 
 	Input query
 }
 
 func (g *groupQuery) Select(t iterator) NodeNavigator {
-	node := g.Input.Select(t)
+	var node NodeNavigator
+	if g.Input.Properties()&queryProps.Reverse != 0 {
+		// A predicate on the group counts positions in document order
+		// (XPath 1.0 section 3.3), so read the whole reverse axis first.
+		if !g.read {
+			for n := g.Input.Select(t); n != nil; n = g.Input.Select(t) {
+				g.buffer = append(g.buffer, n.Copy())
+			}
+			g.buffer = sortAndDedupNodes(g.buffer)
+			g.read = true
+		}
+		if g.posit < len(g.buffer) {
+			node = g.buffer[g.posit]
+		}
+	} else {
+		node = g.Input.Select(t)
+	}
 	if node == nil {
 		return nil
 	}
@@ -1213,6 +1232,7 @@ func (g *groupQuery) Select(t iterator) NodeNavigator {
 
 func (g *groupQuery) Evaluate(t iterator) interface{} {
 	g.posit = 0
+	g.buffer, g.read = nil, false
 	return g.Input.Evaluate(t)
 }
 
