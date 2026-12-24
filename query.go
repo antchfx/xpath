@@ -1780,31 +1780,133 @@ func getNodeOrderKey(n NodeNavigator) []int {
 }
 
 // firstNodeInDocumentOrder applies the XPath scalar-conversion rule without
-// changing reverse-axis predicate order. Forward queries keep their cheap
-// first-node path; reverse axes must consider every selected node.
+// changing the order q selects nodes in. If q selects them in document order,
+// the first one is enough; otherwise every selected node is considered.
 func firstNodeInDocumentOrder(t iterator, q query) NodeNavigator {
-	order := q
-	for {
-		group, ok := order.(*groupQuery)
-		if !ok {
-			break
-		}
-		order = group.Input
-	}
-	reverse := order.Properties()&queryProps.Reverse != 0
-	if merge, ok := order.(*mergeQuery); ok {
-		reverse = merge.Child.Properties()&queryProps.Reverse != 0
-	}
 	first := q.Select(t)
-	if first == nil || !reverse {
+	if first == nil || selectionOrder(q) != orderNone {
 		return first
 	}
-	nodes := []NodeNavigator{first.Copy()}
+	first = first.Copy()
+	key := getNodeOrderKey(first.Copy())
+	depth := depthBelowOrdered(q)
 	for node := q.Select(t); node != nil; node = q.Select(t) {
-		nodes = append(nodes, node.Copy())
+		k := getNodeOrderKey(node.Copy())
+		if orderKeyLess(k, key) {
+			first, key = node.Copy(), k
+		} else if depth > 0 && orderKeyLess(key, k[:len(k)-depth]) {
+			// The ancestor this node was reached from is after first, and so
+			// are all the following ones.
+			break
+		}
 	}
-	sortAndDedupNodes(nodes)
-	return nodes[0]
+	return first
+}
+
+// depthBelowOrdered returns how many levels the nodes q selects are below the
+// nodes of a query in document order that they are reached from by child and
+// attribute steps, or 0 if there is no such query.
+func depthBelowOrdered(q query) int {
+	var input query
+	switch q := q.(type) {
+	case *selfQuery:
+		return depthBelowOrdered(q.Input)
+	case *filterQuery:
+		return depthBelowOrdered(q.Input)
+	case *bufferedQuery:
+		return depthBelowOrdered(q.Input)
+	case *groupQuery:
+		return depthBelowOrdered(q.Input)
+	case *childQuery:
+		input = q.Input
+	case *cachedChildQuery:
+		input = q.Input
+	case *attributeQuery:
+		input = q.Input
+	default:
+		return 0
+	}
+	if selectionOrder(input) >= orderDocument {
+		return 1
+	}
+	if depth := depthBelowOrdered(input); depth > 0 {
+		return depth + 1
+	}
+	return 0
+}
+
+// nodeOrder is what is known about the nodes a query selects, from the
+// weakest to the strongest guarantee. Each one includes those before it.
+type nodeOrder int
+
+const (
+	orderNone     nodeOrder = iota // no known order
+	orderDocument                  // document order
+	orderLevel                     // and all nodes have the same depth
+	orderSingle                    // and there is at most one node
+)
+
+// selectionOrder returns the order q selects its nodes in. A step that is
+// applied to several input nodes returns their results one input node after
+// another, which is document order only if those results can't interleave.
+func selectionOrder(q query) nodeOrder {
+	switch q := q.(type) {
+	case *contextQuery, *absoluteQuery:
+		return orderSingle
+	case *selfQuery:
+		return selectionOrder(q.Input)
+	case *filterQuery:
+		return selectionOrder(q.Input)
+	case *bufferedQuery:
+		return selectionOrder(q.Input)
+	case *groupQuery:
+		return selectionOrder(q.Input)
+	case *childQuery:
+		return childOrder(q.Input)
+	case *cachedChildQuery:
+		return childOrder(q.Input)
+	case *parentQuery:
+		// Nodes of different depths can have their parents in any order.
+		if order := selectionOrder(q.Input); order >= orderLevel {
+			return order
+		}
+		return orderNone
+	case *attributeQuery:
+		return descendantOrder(q.Input)
+	case *descendantQuery:
+		return descendantOrder(q.Input)
+	case *descendantOverDescendantQuery:
+		return descendantOrder(q.Input)
+	case *followingQuery:
+		if selectionOrder(q.Input) == orderSingle {
+			return orderDocument
+		}
+		return orderNone
+	case *ancestorQuery, *precedingQuery:
+		return orderNone
+	}
+	// mergeQuery and unionQuery sort their nodes. The nodes of a function such
+	// as reverse() are a sequence, which keeps its own order.
+	return orderDocument
+}
+
+// childOrder returns the order of the children of the nodes input selects. An
+// input node inside another one can have children before those of the outer.
+func childOrder(input query) nodeOrder {
+	if selectionOrder(input) >= orderLevel {
+		return orderLevel
+	}
+	return orderNone
+}
+
+// descendantOrder returns the order of the attributes or the descendants of
+// the nodes input selects. Unlike children, they stay in document order when
+// one input node is inside another, because a node is selected only once.
+func descendantOrder(input query) nodeOrder {
+	if selectionOrder(input) >= orderDocument {
+		return orderDocument
+	}
+	return orderNone
 }
 
 // sortAndDedupNodes sorts nodes in document order and removes duplicates
@@ -1847,7 +1949,12 @@ func (s nodesByOrder) Swap(i, j int) {
 }
 
 func (s nodesByOrder) Less(i, j int) bool {
-	a, b := s.keys[i], s.keys[j]
+	return orderKeyLess(s.keys[i], s.keys[j])
+}
+
+// orderKeyLess reports whether the node with the order key a is before the
+// node with the order key b in document order.
+func orderKeyLess(a, b []int) bool {
 	for k := 0; k < len(a) && k < len(b); k++ {
 		if a[k] != b[k] {
 			return a[k] < b[k]
