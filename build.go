@@ -250,6 +250,13 @@ func (b *builder) processFilter(root *filterNode, flags flag, props *builderProp
 	if positionalCondition(root.Condition) {
 		inputFlags |= flagsEnum.Filter
 	}
+	// SmartDesc skips the nodes inside a selected node, because the next step
+	// reaches them anyway. That does not hold if the predicate drops the
+	// selected node. A position after another predicate, as in a[@x][2], is
+	// counted per depth, so its input stays as it is.
+	if first && !(positionalCondition(root.Condition) && root.Input.Type() == nodeFilter) {
+		inputFlags &^= flagsEnum.SmartDesc
+	}
 
 	savedInput := b.firstInput
 	savedPin := b.pinStep

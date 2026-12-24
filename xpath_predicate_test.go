@@ -89,6 +89,24 @@ func TestNumberComparisonDocumentOrder(t *testing.T) {
 	test_xpath_elements(t, doc, `//b[count(b) + 1 = last()]`, 3, 6)
 }
 
+func TestDescendantPredicateBeforeDescendantStep(t *testing.T) {
+	// The outer a does not match the predicate, but the inner one does.
+	/*
+		<r>
+			<a>
+				<a k="1"><b/></a>
+			</a>
+		</r>
+	*/
+	doc := createElement(0, "", createElement(1, "r",
+		createElement(2, "a",
+			createElementAttr(3, "a", map[string]string{"k": "1"}, createElement(4, "b")))))
+	test_xpath_elements(t, doc, `//descendant::a[@k = 1]//b`, 4)
+	test_xpath_elements(t, doc, `//descendant::a[@k]//b`, 4)
+	test_xpath_elements(t, doc, `/r/descendant::a[@k = 1]/descendant::b`, 4)
+	test_xpath_elements(t, doc, `/r/descendant::a[position() = 2]/descendant::b[1 = 1]`, 4)
+}
+
 func TestPositions(t *testing.T) {
 	test_xpath_elements(t, employee_example, `/empinfo/employee[2]`, 8)
 	test_xpath_elements(t, employee_example, `//employee[position() = 2]`, 8)
