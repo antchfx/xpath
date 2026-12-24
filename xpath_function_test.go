@@ -111,8 +111,12 @@ func Test_func_ends_with(t *testing.T) {
 	test_xpath_eval(t, empty_example, `ends-with("tattoo", "atto")`, false)
 	test_xpath_elements(t, book_example, `//book[ends-with(@category,'ing')]`, 3)
 	test_xpath_elements(t, book_example, `//book[ends-with(./price,'.99')]`, 9, 15)
-	assertPanic(t, func() { selectNode(html_example, `//*[ends-with(0, 0)]`) }) // arg must be start with string
-	assertPanic(t, func() { selectNode(html_example, `//*[ends-with(name(), 0)]`) })
+	test_xpath_eval(t, empty_example, `ends-with(0, 0)`, true)
+	test_xpath_eval(t, empty_example, `ends-with(12345, 45)`, true)
+	test_xpath_eval(t, empty_example, `ends-with(-1.5, ".5")`, true)
+	test_xpath_eval(t, empty_example, `ends-with(true(), "e")`, true)
+	test_xpath_eval(t, empty_example, `ends-with("tattoo", false())`, false)
+	test_xpath_count(t, html_example, `//*[ends-with(name(), 0)]`, 0)
 }
 
 func Test_func_last(t *testing.T) {
