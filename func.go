@@ -631,17 +631,26 @@ func translateFunc(arg1, arg2, arg3 query) func(query, iterator) interface{} {
 		src := asString(t, functionArgs(arg2).Evaluate(t))
 		dst := asString(t, functionArgs(arg3).Evaluate(t))
 
-		// src and dst are paired by character position, not byte offset
+		// Pair by character position. The first occurrence of each source
+		// character wins, and a missing destination means deletion.
 		dstRunes := []rune(dst)
-		replace := make([]string, 0, 2*utf8.RuneCountInString(src))
+		replace := make(map[rune]rune)
 		for i, s := range []rune(src) {
-			d := ""
-			if i < len(dstRunes) {
-				d = string(dstRunes[i])
+			if _, seen := replace[s]; seen {
+				continue
 			}
-			replace = append(replace, string(s), d)
+			d := rune(-1)
+			if i < len(dstRunes) {
+				d = dstRunes[i]
+			}
+			replace[s] = d
 		}
-		return strings.NewReplacer(replace...).Replace(str)
+		return strings.Map(func(r rune) rune {
+			if d, ok := replace[r]; ok {
+				return d
+			}
+			return r
+		}, str)
 	}
 }
 
