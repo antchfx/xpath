@@ -636,6 +636,9 @@ func (f *followingQuery) Select(t iterator) NodeNavigator {
 			node = node.Copy()
 			f.context = node.Copy()
 			f.size = -1
+			// The following axis of an attribute begins with the children
+			// of its element.
+			fromChild := !f.Sibling && attributeToFirstChild(node)
 			if f.Sibling {
 				f.iterator = func() NodeNavigator {
 					for {
@@ -653,11 +656,12 @@ func (f *followingQuery) Select(t iterator) NodeNavigator {
 				f.iterator = func() NodeNavigator {
 					for {
 						if q == nil {
-							for !node.MoveToNext() {
+							for !fromChild && !node.MoveToNext() {
 								if !node.MoveToParent() {
 									return nil
 								}
 							}
+							fromChild = false
 							q = &descendantQuery{
 								Self:      true,
 								Input:     &contextQuery{},
@@ -682,6 +686,18 @@ func (f *followingQuery) Select(t iterator) NodeNavigator {
 		}
 		f.iterator = nil
 	}
+}
+
+// attributeToFirstChild moves an attribute node to the first child of its
+// element, where the following axis of the attribute begins, and reports
+// whether there is one. Without one, node is left on the element, whose
+// following nodes are those of the attribute.
+func attributeToFirstChild(node NodeNavigator) bool {
+	if node.NodeType() != AttributeNode {
+		return false
+	}
+	node.MoveToParent()
+	return node.MoveToChild()
 }
 
 func (f *followingQuery) Evaluate(t iterator) interface{} {
@@ -734,12 +750,14 @@ func (f *followingQuery) contextSize() int {
 		}
 		return f.size
 	}
+	fromChild := attributeToFirstChild(node)
 	for {
-		for !node.MoveToNext() {
+		for !fromChild && !node.MoveToNext() {
 			if !node.MoveToParent() {
 				return f.size
 			}
 		}
+		fromChild = false
 		// Count node and its descendants.
 		level := 0
 		for {
@@ -782,6 +800,10 @@ func (p *precedingQuery) Select(t iterator) NodeNavigator {
 				return nil
 			}
 			node = node.Copy()
+			if !p.Sibling && node.NodeType() == AttributeNode {
+				// An attribute has the preceding nodes of its element.
+				node.MoveToParent()
+			}
 			p.context = node.Copy()
 			p.size = -1
 			if p.Sibling {
