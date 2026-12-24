@@ -415,6 +415,54 @@ func TestReverseAxisNodeSetScalarOrder(t *testing.T) {
 	}
 }
 
+func TestNestedInputNodeSetScalarOrder(t *testing.T) {
+	// <root id="0">
+	//   <div id="1"><div id="2"><p>10</p><b/></div><p>20</p></div>
+	//   <div id="3"><p>30</p></div>
+	// </root>
+	doc := createNode("", RootNode)
+	add := func(parent *TNode, name, id string) *TNode {
+		n := parent.createChildNode(name, ElementNode)
+		n.addAttribute("id", id)
+		return n
+	}
+	root := add(doc, "root", "0")
+	outer := add(root, "div", "1")
+	inner := add(outer, "div", "2")
+	inner.createChildNode("p", ElementNode).createChildNode("10", TextNode)
+	inner.createChildNode("b", ElementNode)
+	outer.createChildNode("p", ElementNode).createChildNode("20", TextNode)
+	add(root, "div", "3").createChildNode("p", ElementNode).createChildNode("30", TextNode)
+
+	for _, tc := range []struct {
+		expr string
+		want interface{}
+	}{
+		// The outer div's own p comes after the p of the div inside it.
+		{`string(//div/p)`, "10"},
+		{`string((//div/p))`, "10"},
+		{`string(//div/p[. > 1])`, "10"},
+		{`string(//div/p/text())`, "10"},
+		{`number(//div/p)`, float64(10)},
+		{`//div/p + 1`, float64(11)},
+		{`concat(//div/p, '!')`, "10!"},
+		{`count(//div[string(//div/p) = '10'])`, float64(3)},
+		// Parents, attributes and siblings of nodes with different depths.
+		{`string(//p/../@id)`, "1"},
+		{`name(//b/ancestor::*/*)`, "div"},
+		{`string(//b/ancestor::*/@id)`, "0"},
+		{`string(//b/ancestor::*/p)`, "10"},
+		{`name(//div/following-sibling::*)`, "p"},
+		// These select their first node first.
+		{`string(/root/div/p)`, "20"},
+		{`string(//div//p)`, "10"},
+		{`string(//b/../@id)`, "2"},
+		{`string(reverse(//p))`, "30"},
+	} {
+		t.Run(tc.expr, func(t *testing.T) { test_xpath_eval(t, doc, tc.expr, tc.want) })
+	}
+}
+
 func TestScalarReverseAxisResetsPerContext(t *testing.T) {
 	doc := createNode("", RootNode)
 	root := doc.createChildNode("root", ElementNode)
