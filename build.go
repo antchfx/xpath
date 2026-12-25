@@ -61,10 +61,12 @@ func axisPredicate(root *axisNode) func(NodeNavigator) bool {
 				type namespaceURL interface {
 					NamespaceURL() string
 				}
+				// The local name is empty for prefix:*, which matches any local name.
+				sameName := root.LocalName == "" || root.LocalName == n.LocalName()
 				if ns, ok := n.(namespaceURL); ok && root.hasNamespaceURI {
-					return root.LocalName == n.LocalName() && root.namespaceURI == ns.NamespaceURL()
+					return sameName && root.namespaceURI == ns.NamespaceURL()
 				}
-				if root.LocalName == n.LocalName() && root.Prefix == n.Prefix() {
+				if sameName && root.Prefix == n.Prefix() {
 					return true
 				}
 			} else {
