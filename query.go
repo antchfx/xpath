@@ -1806,23 +1806,25 @@ func (s siblingIndexes) get(n NodeNavigator) int {
 		return index
 	}
 	prev := n.Copy()
+	passed := 0
 	for prev.MoveToPrevious() {
 		d++
-		if index, ok := s[nodeID(prev)]; ok && index >= 0 {
-			d += index
-			break
+		if index, ok := s[nodeID(prev)]; ok {
+			if index >= 0 {
+				d += index
+				break
+			}
+			passed++
 		}
 	}
 	s[id] = d
 
 	// Store the indexes of the nodes that were passed on the way.
 	prev.MoveTo(n)
-	for i := d - 1; prev.MoveToPrevious(); i-- {
-		if index, ok := s[nodeID(prev)]; ok {
-			if index >= 0 {
-				break
-			}
+	for i := d - 1; passed > 0 && prev.MoveToPrevious(); i-- {
+		if _, ok := s[nodeID(prev)]; ok {
 			s[nodeID(prev)] = i
+			passed--
 		}
 	}
 	return d
