@@ -578,6 +578,8 @@ func Test_func_normalize_space_preserves_non_xml_whitespace(t *testing.T) {
 	}{
 		{"empty", "", ""},
 		{"xml whitespace only", " \t\r\n ", ""},
+		{"single spaces", "  one two three  ", "one two three"},
+		{"separated runs", "one two\tthree four  five\r\nsix", "one two three four five six"},
 		{"xml whitespace runs", "\t a \r\n b ", "a b"},
 		{"nonbreaking edges", "\u00a0a\u00a0", "\u00a0a\u00a0"},
 		{"nonbreaking run", "a\u00a0\u00a0b", "a\u00a0\u00a0b"},
@@ -587,6 +589,23 @@ func Test_func_normalize_space_preserves_non_xml_whitespace(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			test_xpath_eval(t, empty_example, `normalize-space("`+tt.input+`")`, tt.want)
+		})
+	}
+}
+
+func BenchmarkNormalizeSpace(b *testing.B) {
+	for _, tc := range []struct{ name, input string }{
+		{"normalized", strings.TrimSpace(strings.Repeat("one two three ", 64))},
+		{"mixed", strings.Repeat("one two\tthree  ", 64)},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			expr := MustCompile(`normalize-space("` + tc.input + `")`)
+			nav := createNavigator(createNode("", RootNode))
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				expr.Evaluate(nav)
+			}
 		})
 	}
 }
