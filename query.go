@@ -1754,21 +1754,93 @@ func getHashCode(n NodeNavigator) uint64 {
 	return h.Sum64()
 }
 
+// minIndexedNodes is the number of nodes from which siblingIndexes is used.
+// Counting the siblings again is faster for fewer nodes.
+const minIndexedNodes = 64
+
+// siblingIndexes holds the sibling index of nodes and their ancestors by node
+// identity, or -1 while it is not known. With it, siblings are counted once and
+// not again for each node.
+type siblingIndexes map[uint64]int
+
+// newSiblingIndexes returns nil if there are few nodes, or if they do not
+// implement NodeIdentity, because getHashCode counts the siblings itself.
+func newSiblingIndexes(nodes []NodeNavigator) siblingIndexes {
+	if len(nodes) < minIndexedNodes {
+		return nil
+	}
+	indexes := make(siblingIndexes, len(nodes))
+	for _, node := range nodes {
+		if _, ok := node.(NodeIdentity); !ok {
+			return nil
+		}
+		n := node.Copy()
+		if n.NodeType() == AttributeNode {
+			n.MoveToParent()
+		}
+		for {
+			id := nodeID(n)
+			if _, ok := indexes[id]; ok {
+				break
+			}
+			indexes[id] = -1
+			if !n.MoveToParent() {
+				break
+			}
+		}
+	}
+	return indexes
+}
+
+// get returns the number of siblings before n. It moves n if s is nil.
+func (s siblingIndexes) get(n NodeNavigator) int {
+	d := 0
+	if s == nil {
+		for n.MoveToPrevious() {
+			d++
+		}
+		return d
+	}
+	id := nodeID(n)
+	if index := s[id]; index >= 0 {
+		return index
+	}
+	prev := n.Copy()
+	passed := 0
+	for prev.MoveToPrevious() {
+		d++
+		if index, ok := s[nodeID(prev)]; ok {
+			if index >= 0 {
+				d += index
+				break
+			}
+			passed++
+		}
+	}
+	s[id] = d
+
+	// Store the indexes of the nodes that were passed on the way.
+	prev.MoveTo(n)
+	for i := d - 1; passed > 0 && prev.MoveToPrevious(); i-- {
+		if _, ok := s[nodeID(prev)]; ok {
+			s[nodeID(prev)] = i
+			passed--
+		}
+	}
+	return d
+}
+
 // getNodeOrderKey returns the sibling index of each ancestor of n from
 // the root down to n. An attribute gets an extra -1 so that it sorts after
 // its element and before the element's children.
-func getNodeOrderKey(n NodeNavigator) []int {
+func getNodeOrderKey(n NodeNavigator, indexes siblingIndexes) []int {
 	var key []int
 	if n.NodeType() == AttributeNode {
 		key = append(key, -1)
 		n.MoveToParent()
 	}
 	for {
-		d := 0
-		for n.MoveToPrevious() {
-			d++
-		}
-		key = append(key, d)
+		key = append(key, indexes.get(n))
 		if !n.MoveToParent() {
 			break
 		}
@@ -1815,9 +1887,10 @@ func sortAndDedupNodes(nodes []NodeNavigator) []NodeNavigator {
 		return nodes
 	}
 
+	indexes := newSiblingIndexes(nodes)
 	keys := make([][]int, n)
 	for i, node := range nodes {
-		keys[i] = getNodeOrderKey(node.Copy())
+		keys[i] = getNodeOrderKey(node.Copy(), indexes)
 	}
 	sort.Stable(nodesByOrder{nodes, keys})
 	var table map[uint64]bool

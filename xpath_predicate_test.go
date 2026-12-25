@@ -315,6 +315,37 @@ func TestPositionalPredicateDocumentOrder(t *testing.T) {
 	test_xpath_elements(t, doc, `(//item[2])[last()]`, 8)
 }
 
+// Enough nodes for siblingIndexes, selected in another order than that of the
+// document and from different levels.
+func TestDocumentOrderOfManyNodes(t *testing.T) {
+	var lists []*TNode
+	var a, all []int
+	line := 1
+	for i := 0; i < 5; i++ {
+		var items []*TNode
+		line++
+		list := line
+		all = append(all, list)
+		for j := 0; j < 40; j++ {
+			line++
+			name := "a"
+			if j%3 == 1 {
+				name = "b"
+			} else {
+				a = append(a, line)
+			}
+			all = append(all, line)
+			items = append(items, createElement(line, name))
+		}
+		lists = append(lists, createElement(list, "list", items...))
+	}
+	doc := createElement(0, "", createElement(1, "root", lists...))
+
+	test_xpath_elements(t, doc, `//b | //list | //a`, all...)
+	test_xpath_elements(t, doc, `//a[position() > 0]`, a...)
+	test_xpath_elements(t, doc, `//list[5]/a | //list[position() < 5]/a`, a...)
+}
+
 // https://github.com/antchfx/xpath/issues/195
 func TestParenthesizedPositionalPredicate(t *testing.T) {
 	// Parentheses around a positional predicate must not change which
