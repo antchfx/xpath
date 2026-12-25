@@ -492,12 +492,16 @@ func normalizespaceFunc(arg1 query) func(query, iterator) interface{} {
 		default:
 			m = asString(t, typ)
 		}
-		b := builderPool.Get().(stringBuilder)
-		b.Grow(len(m))
 
 		// Match the XML S production used by XPath normalize-space.
 		m = strings.Trim(m, " \t\r\n")
+		// After trimming, single spaces are already normalized.
+		if !strings.ContainsAny(m, "\t\r\n") && !strings.Contains(m, "  ") {
+			return m
+		}
 
+		b := builderPool.Get().(stringBuilder)
+		b.Grow(len(m))
 		metSpace := false
 		for _, c := range []byte(m) { // it's faster to iterate over []byte
 			if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
