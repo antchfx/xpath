@@ -1754,15 +1754,22 @@ func getHashCode(n NodeNavigator) uint64 {
 	return h.Sum64()
 }
 
+// minIndexedNodes is the number of nodes from which siblingIndexes is used.
+// Counting the siblings again is faster for fewer nodes.
+const minIndexedNodes = 64
+
 // siblingIndexes holds the sibling index of nodes and their ancestors by node
 // identity, or -1 while it is not known. With it, siblings are counted once and
 // not again for each node.
 type siblingIndexes map[uint64]int
 
-// newSiblingIndexes returns nil if the nodes do not implement NodeIdentity,
-// because getHashCode counts the siblings itself.
+// newSiblingIndexes returns nil if there are few nodes, or if they do not
+// implement NodeIdentity, because getHashCode counts the siblings itself.
 func newSiblingIndexes(nodes []NodeNavigator) siblingIndexes {
-	indexes := make(siblingIndexes)
+	if len(nodes) < minIndexedNodes {
+		return nil
+	}
+	indexes := make(siblingIndexes, len(nodes))
 	for _, node := range nodes {
 		if _, ok := node.(NodeIdentity); !ok {
 			return nil
@@ -1785,7 +1792,7 @@ func newSiblingIndexes(nodes []NodeNavigator) siblingIndexes {
 	return indexes
 }
 
-// get returns the number of siblings before n.
+// get returns the number of siblings before n. It moves n if s is nil.
 func (s siblingIndexes) get(n NodeNavigator) int {
 	d := 0
 	if s == nil {
@@ -1798,30 +1805,26 @@ func (s siblingIndexes) get(n NodeNavigator) int {
 	if index := s[id]; index >= 0 {
 		return index
 	}
-	// The nodes passed on the way to the first known index, and how far
-	// before n they are.
-	var passed []uint64
-	var distances []int
 	prev := n.Copy()
 	for prev.MoveToPrevious() {
 		d++
-		prevID := nodeID(prev)
-		index, ok := s[prevID]
-		if !ok {
-			continue
-		}
-		if index >= 0 {
+		if index, ok := s[nodeID(prev)]; ok && index >= 0 {
 			d += index
 			break
 		}
-		passed = append(passed, prevID)
-		distances = append(distances, d)
-	}
-	// d is now the index of n.
-	for i, prevID := range passed {
-		s[prevID] = d - distances[i]
 	}
 	s[id] = d
+
+	// Store the indexes of the nodes that were passed on the way.
+	prev.MoveTo(n)
+	for i := d - 1; prev.MoveToPrevious(); i-- {
+		if index, ok := s[nodeID(prev)]; ok {
+			if index >= 0 {
+				break
+			}
+			s[nodeID(prev)] = i
+		}
+	}
 	return d
 }
 
