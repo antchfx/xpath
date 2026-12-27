@@ -567,7 +567,9 @@ func parse(expr string, namespaces map[string]string) node {
 	r.nextChar()
 	r.nextItem()
 	p := &parser{r: r, namespaces: namespaces}
-	return p.parseExpression(nil)
+	n := p.parseExpression(nil)
+	checkItem(r, itemEOF) // the whole text must be one expression
+	return n
 }
 
 // rootNode holds a top-level node of tree.

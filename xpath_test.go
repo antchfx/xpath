@@ -287,6 +287,38 @@ func TestCompileUndeclaredVariable(t *testing.T) {
 	}
 }
 
+// Compile used to stop at the first token that could not continue the
+// expression and ignore the rest, so "//a]" was evaluated as "//a".
+func TestCompileTrailingTokens(t *testing.T) {
+	for _, expr := range []string{
+		"//a b",
+		"//a]",
+		"//a[1]]",
+		"//a)",
+		"count(//a))",
+		"//a, //b",
+		"//a/b@c",
+		"//a!b",
+		"//a 'b'",
+		"1 2",
+		"'a' 'b'",
+		"..a",
+		"/(a, b)",
+	} {
+		if _, err := Compile(expr); err == nil {
+			t.Errorf("Compile(%q) expected an error for the trailing token, got nil", expr)
+		}
+		if _, err := CompileWithNS(expr, map[string]string{"x": "http://example.com"}); err == nil {
+			t.Errorf("CompileWithNS(%q) expected an error for the trailing token, got nil", expr)
+		}
+	}
+	for _, expr := range []string{" //a ", "//a[1]\n", "/", "//a/(b, c)", "//a | //b"} {
+		if _, err := Compile(expr); err != nil {
+			t.Errorf("Compile(%q) got unexpected error: %v", expr, err)
+		}
+	}
+}
+
 func TestCompileNamespaceAxis(t *testing.T) {
 	for _, expr := range []string{
 		"namespace::*",
