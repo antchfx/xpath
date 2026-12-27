@@ -416,21 +416,10 @@ func startwithFunc(arg1, arg2 query) func(query, iterator) interface{} {
 // endwithFunc is a XPath functions ends-with(string, string).
 func endwithFunc(arg1, arg2 query) func(query, iterator) interface{} {
 	return func(_ query, t iterator) interface{} {
-		stringValue := func(arg query) string {
-			switch typ := functionArgs(arg).Evaluate(t).(type) {
-			case string:
-				return typ
-			case query:
-				node := firstNodeInDocumentOrder(t, typ)
-				if node != nil {
-					return node.Value()
-				}
-				return ""
-			default:
-				panic(errors.New("ends-with() function argument type must be string"))
-			}
-		}
-		m, n := stringValue(arg1), stringValue(arg2)
+		// both arguments are converted as if by string(), like
+		// starts-with and contains, so numbers and booleans are accepted
+		m := asString(t, functionArgs(arg1).Evaluate(t))
+		n := asString(t, functionArgs(arg2).Evaluate(t))
 		return strings.HasSuffix(m, n)
 	}
 }
