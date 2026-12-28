@@ -33,6 +33,10 @@ func TestPositionalCondition(t *testing.T) {
 		{"= non-positional", newOperatorNode("=", newOperandNode("a"), newOperandNode("b")), false},
 		{"!= non-positional", newOperatorNode("!=", newOperandNode("a"), newOperandNode("b")), false},
 		{"position()=1", newOperatorNode("=", newFunctionNode("position", "", nil), newOperandNode(float64(1))), true},
+		{"count()=1", newOperatorNode("=", newFunctionNode("count", "", nil), newOperandNode(float64(1))), false},
+		{"1 or 2", newOperatorNode("or", newOperandNode(float64(1)), newOperandNode(float64(2))), false},
+		{"count()=last()", newOperatorNode("=", newFunctionNode("count", "", nil), newFunctionNode("last", "", nil)), true},
+		{"string-length(position())=1", newOperatorNode("=", newFunctionNode("string-length", "", []node{newFunctionNode("position", "", nil)}), newOperandNode(float64(1))), true},
 		{"last()-1", newOperatorNode("-", newFunctionNode("last", "", nil), newOperandNode(float64(1))), true},
 		{"(last())", newGroupNode(newFunctionNode("last", "", nil)), true},
 		{"(position()=1)", newGroupNode(newOperatorNode("=", newFunctionNode("position", "", nil), newOperandNode(float64(1)))), true},
@@ -61,6 +65,46 @@ func TestLogicals(t *testing.T) {
 	test_xpath_elements(t, book_example, `//book[price <= 30]`, 3, 9)
 	test_xpath_elements(t, book_example, `//book[count(author) > 1]`, 15)
 	test_xpath_elements(t, book_example, `//book[position() mod 2 = 0]`, 9, 25)
+}
+
+func TestNumberComparisonDocumentOrder(t *testing.T) {
+	// Comparing numbers in a predicate does not make it positional, so
+	// "//" still returns the nodes in document order.
+	/*
+		<r>
+			<a><b/></a>
+			<b><b/></b>
+		</r>
+	*/
+	doc := createElement(0, "", createElement(1, "r",
+		createElement(2, "a", createElement(3, "b")),
+		createElement(5, "b", createElement(6, "b"))))
+	test_xpath_elements(t, doc, `//b`, 3, 5, 6)
+	test_xpath_elements(t, doc, `//b[1 = 1]`, 3, 5, 6)
+	test_xpath_elements(t, doc, `//b[count(a) = 0]`, 3, 5, 6)
+	test_xpath_elements(t, doc, `//b[not(count(b) > 1)]`, 3, 5, 6)
+	test_xpath_elements(t, doc, `(//b[string-length(name()) = 1])[1]`, 3)
+	// position() and last() still count the nodes of each parent.
+	test_xpath_elements(t, doc, `//b[position() = 1]`, 3, 5, 6)
+	test_xpath_elements(t, doc, `//b[count(b) + 1 = last()]`, 3, 6)
+}
+
+func TestDescendantPredicateBeforeDescendantStep(t *testing.T) {
+	// The outer a does not match the predicate, but the inner one does.
+	/*
+		<r>
+			<a>
+				<a k="1"><b/></a>
+			</a>
+		</r>
+	*/
+	doc := createElement(0, "", createElement(1, "r",
+		createElement(2, "a",
+			createElementAttr(3, "a", map[string]string{"k": "1"}, createElement(4, "b")))))
+	test_xpath_elements(t, doc, `//descendant::a[@k = 1]//b`, 4)
+	test_xpath_elements(t, doc, `//descendant::a[@k]//b`, 4)
+	test_xpath_elements(t, doc, `/r/descendant::a[@k = 1]/descendant::b`, 4)
+	test_xpath_elements(t, doc, `/r/descendant::a[position() = 2]/descendant::b[1 = 1]`, 4)
 }
 
 func TestPositions(t *testing.T) {
