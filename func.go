@@ -452,9 +452,19 @@ func matchesFunc(arg1, arg2 query) func(query, iterator) interface{} {
 		default:
 			s = asString(t, typ)
 		}
+		// The pattern may come from the document, so a node-set is
+		// converted as if by string() like the first argument; an
+		// empty node-set gives the empty pattern. Other types keep
+		// panicking, as before.
 		var pattern string
-		var ok bool
-		if pattern, ok = functionArgs(arg2).Evaluate(t).(string); !ok {
+		switch typ := functionArgs(arg2).Evaluate(t).(type) {
+		case string:
+			pattern = typ
+		case query:
+			if node := firstNodeInDocumentOrder(t, typ); node != nil {
+				pattern = node.Value()
+			}
+		default:
 			panic(errors.New("matches() function second argument type must be string"))
 		}
 		re, err := getRegexp(pattern)
