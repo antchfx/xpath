@@ -438,6 +438,10 @@ func Test_func_matches(t *testing.T) {
 	test_xpath_eval(t, empty_example, `matches("abracadabra", "(?i)^A.*A$")`, true)
 	test_xpath_eval(t, empty_example, `matches("abracadabra", "^a.*a$")`, true)
 	test_xpath_eval(t, empty_example, `matches("abracadabra", "^bra")`, false)
+	// the pattern can be taken from a node, converted as if by string()
+	test_xpath_eval(t, book_example, `matches("year 2005", //book[1]/year)`, true)
+	test_xpath_eval(t, book_example, `matches(//book[1]/title, //book[1]/@category)`, false)
+	test_xpath_eval(t, book_example, `matches("abc", //no-such)`, true)
 	assertPanic(t, func() { selectNode(html_example, `//*[matches()]`) })                   // arg len check failure
 	assertPanic(t, func() { selectNode(html_example, "//*[matches(substring(), 0)]") })     // first arg processing failure
 	assertPanic(t, func() { selectNode(html_example, "//*[matches(@href, substring())]") }) // second arg processing failure
