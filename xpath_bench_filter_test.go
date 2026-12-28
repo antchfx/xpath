@@ -77,6 +77,23 @@ func BenchmarkFilterPositional(b *testing.B) {
 	}
 }
 
+func benchmarkSiblings(b *testing.B, s string) {
+	doc := buildFilterBenchDoc(1, 4000)
+	expr := MustCompile(s)
+	nav := createNavigator(doc)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		iter := expr.Select(nav)
+		for iter.MoveNext() {
+		}
+	}
+}
+
+func BenchmarkFilterLastManySiblings(b *testing.B) {
+	benchmarkSiblings(b, `//item[last()]`)
+}
+
 func buildTranslateBenchDoc(numItems int) *TNode {
 	root := createNode("root", ElementNode)
 	for i := 0; i < numItems; i++ {

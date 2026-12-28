@@ -350,6 +350,8 @@ type childQuery struct {
 	name     string
 	posit    int
 	iterator func() NodeNavigator
+	context  NodeNavigator
+	size     int
 
 	Input     query
 	Predicate func(NodeNavigator) bool
@@ -364,6 +366,8 @@ func (c *childQuery) Select(t iterator) NodeNavigator {
 				return nil
 			}
 			node = node.Copy()
+			c.context = node.Copy()
+			c.size = -1
 			first := true
 			c.iterator = func() NodeNavigator {
 				for {
@@ -413,10 +417,36 @@ func (c *childQuery) position() int {
 	return c.posit
 }
 
+// contextSize returns the number of nodes the query selects on the
+// child axis of the current context node.
+func (c *childQuery) contextSize() int {
+	if c.context == nil {
+		return 0
+	}
+	if c.size < 0 {
+		c.size = countChildren(c.context, c.Predicate)
+	}
+	return c.size
+}
+
+// countChildren returns the number of children of n that match the predicate.
+func countChildren(n NodeNavigator, predicate func(NodeNavigator) bool) int {
+	count := 0
+	node := n.Copy()
+	for ok := node.MoveToChild(); ok; ok = node.MoveToNext() {
+		if predicate(node) {
+			count++
+		}
+	}
+	return count
+}
+
 type cachedChildQuery struct {
 	name     string
 	posit    int
 	iterator func() NodeNavigator
+	context  NodeNavigator
+	size     int
 
 	Input     query
 	Predicate func(NodeNavigator) bool
@@ -431,6 +461,8 @@ func (c *cachedChildQuery) Select(t iterator) NodeNavigator {
 				return nil
 			}
 			node = node.Copy()
+			c.context = node.Copy()
+			c.size = -1
 			first := true
 			c.iterator = func() NodeNavigator {
 				for {
@@ -461,6 +493,18 @@ func (c *cachedChildQuery) Evaluate(t iterator) interface{} {
 
 func (c *cachedChildQuery) position() int {
 	return c.posit
+}
+
+// contextSize returns the number of nodes the query selects on the
+// child axis of the current context node.
+func (c *cachedChildQuery) contextSize() int {
+	if c.context == nil {
+		return 0
+	}
+	if c.size < 0 {
+		c.size = countChildren(c.context, c.Predicate)
+	}
+	return c.size
 }
 
 func (c *cachedChildQuery) Test(n NodeNavigator) bool {
