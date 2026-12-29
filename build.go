@@ -54,6 +54,10 @@ func isUniversalNodeTest(n *axisNode) bool {
 
 // axisPredicate creates a predicate to predicating for this axis node.
 func axisPredicate(root *axisNode) func(NodeNavigator) bool {
+	// NodeType has no processing-instruction value, so no node can pass this test.
+	if root.Prop == "processing-instruction" {
+		return func(NodeNavigator) bool { return false }
+	}
 	nametest := root.LocalName != "" || root.Prefix != ""
 	predicate := func(n NodeNavigator) bool {
 		if root.typeTest == n.NodeType() || root.typeTest == allNode {

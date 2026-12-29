@@ -1291,3 +1291,15 @@ func TestFractionalNumberLiterals(t *testing.T) {
 	test_xpath_count(t, doc, "//item[score = .25]", 1)
 	test_xpath_values(t, doc, "//item[score > .5]/score", "0.75")
 }
+
+func TestProcessingInstructionNodeTest(t *testing.T) {
+	for _, expr := range []string{
+		`//processing-instruction()`,
+		`//processing-instruction("title")`,
+		`//book/processing-instruction()`,
+		`//title/self::processing-instruction()`,
+	} {
+		assertEqual(t, 0, len(selectNodes(html_example, expr)))
+		assertEqual(t, 0, len(selectNodes(book_example, expr)))
+	}
+}
