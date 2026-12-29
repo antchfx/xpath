@@ -528,29 +528,43 @@ func substringFunc(arg1, arg2, arg3 query) func(query, iterator) interface{} {
 		// so a string, boolean or node-set is accepted as well.
 		start := asNumber(t, functionArgs(arg2).Evaluate(t))
 		// positions are in characters, not bytes (REC 4.2)
-		rs := []rune(m)
+		size := len(m)
+		var rs []rune
+		for i := 0; i < len(m); i++ {
+			if m[i] >= utf8.RuneSelf {
+				rs = []rune(m)
+				size = len(rs)
+				break
+			}
+		}
+		substring := func(lo, hi int) string {
+			if rs == nil {
+				return m[lo:hi]
+			}
+			return string(rs[lo:hi])
+		}
 		// fix https://github.com/antchfx/xpath/issues/109
 		// XPath round, not math.Round: -0.5 goes to 0, so
 		// substring("12345", -0.5, 3) is "12".
 		start = round(start)
-		if math.IsNaN(start) || start > float64(len(rs)) {
+		if math.IsNaN(start) || start > float64(size) {
 			return ""
 		}
 		if arg3 == nil {
 			if start <= 0 {
 				return m
 			}
-			return string(rs[int(start)-1:])
+			return substring(int(start)-1, size)
 		}
 
 		length := round(asNumber(t, functionArgs(arg3).Evaluate(t)))
 		// keep positions p with start <= p < start+length, clipped to the string (REC 4.2)
 		first := math.Max(start, 1)
-		last := math.Min(start+length, float64(len(rs))+1)
+		last := math.Min(start+length, float64(size)+1)
 		if !(last > first) {
 			return ""
 		}
-		return string(rs[int(first)-1 : int(last)-1])
+		return substring(int(first)-1, int(last)-1)
 	}
 }
 

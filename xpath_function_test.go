@@ -799,3 +799,31 @@ func TestFunctionArity(t *testing.T) {
 		})
 	}
 }
+
+func TestSubstringPrefix(t *testing.T) {
+	test_xpath_eval(t, empty_example, `substring("order-12345", 7, 3)`, "123")
+	test_xpath_eval(t, empty_example, `substring("注文-12345", 4, 3)`, "123")
+	test_xpath_eval(t, empty_example, `substring("注文-12345", 4)`, "12345")
+}
+
+func BenchmarkSubstringPrefix(b *testing.B) {
+	for _, tc := range []struct{ name, input string }{
+		{"short", "Order update"},
+		{"paragraph", strings.Repeat("Your order has shipped. ", 40)},
+		{"multibyte", strings.Repeat("配送先の住所を確認します。", 40)},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			expr, err := Compile(`substring("` + tc.input + `", 1, 80)`)
+			if err != nil {
+				b.Fatal(err)
+			}
+			nav := createNavigator(empty_example)
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if expr.Evaluate(nav) == "" {
+					b.Fatal("empty prefix")
+				}
+			}
+		})
+	}
+}
