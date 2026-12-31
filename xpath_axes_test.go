@@ -478,6 +478,29 @@ func TestScalarReverseAxisResetsPerContext(t *testing.T) {
 	test_xpath_eval(t, doc, `string(//missing/ancestor::*)`, "")
 }
 
+func Test_descendant_over_descendant_resets_per_context(t *testing.T) {
+	// A predicate stops at the first node its path selects. The path must
+	// start again for the next context node, not go on in the old subtree.
+	/*
+		<r>
+			<div><p><a/></p><p><a/></p></div>
+			<div><p/></div>
+			<div/>
+		</r>
+	*/
+	doc := createElement(0, "", createElement(1, "r",
+		createElement(2, "div",
+			createElement(3, "p", createElement(4, "a")),
+			createElement(5, "p", createElement(6, "a"))),
+		createElement(7, "div", createElement(8, "p")),
+		createElement(9, "div")))
+	test_xpath_elements(t, doc, `//div[descendant::p//a]`, 2)
+	test_xpath_elements(t, doc, `//div[descendant::p/descendant::a]`, 2)
+	test_xpath_elements(t, doc, `//div[descendant::p/descendant-or-self::a]`, 2)
+	test_xpath_eval(t, doc, `count(//div[descendant::p[a]])`, float64(1))
+	test_xpath_elements(t, doc, `//div[not(descendant::p//a)]`, 7, 9)
+}
+
 func Test_descendant_predicate_before_descendant_step(t *testing.T) {
 	// A predicate on a descendant step is applied to every node of the step,
 	// also when a descendant step follows and visits the subtrees of those
