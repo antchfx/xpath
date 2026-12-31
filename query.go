@@ -1600,6 +1600,9 @@ func (d *descendantOverDescendantQuery) Select(t iterator) NodeNavigator {
 
 func (d *descendantOverDescendantQuery) Evaluate(t iterator) interface{} {
 	d.Input.Evaluate(t)
+	// A predicate stops at the first node, so the query can still be inside the
+	// subtree of the previous context node.
+	d.level = 0
 	d.table = nil
 	return d
 }
