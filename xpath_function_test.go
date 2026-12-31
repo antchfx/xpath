@@ -506,6 +506,11 @@ func Test_func_position(t *testing.T) {
 }
 
 func Test_func_replace(t *testing.T) {
+	test_xpath_eval(t, empty_example, `replace("12", "([0-9]+)", "\$$1")`, "$12")
+	test_xpath_eval(t, empty_example, `replace("abc", "(b)", "\$1")`, "a$1c")
+	test_xpath_eval(t, empty_example, `replace("abc", "(b)", "\\$1")`, `a\bc`)
+	test_xpath_eval(t, empty_example, `replace("ab", "(a)(b)", "$23/$92")`, "b3/2")
+	test_xpath_eval(t, empty_example, `replace("ab", "(a)(b)", "$00/$01/$002/$09")`, "ab/a/b/")
 	test_xpath_eval(t, empty_example, `replace("abc", "b", "$0x")`, "abxc")
 	test_xpath_eval(t, empty_example, `replace("abc", "b", "$0_suffix")`, "ab_suffixc")
 	test_xpath_eval(t, empty_example, `replace("abcd", "(bc)", "$0x/$1y")`, "abcx/bcyd")

@@ -661,6 +661,50 @@ func translateFuncConst(arg1 query, src, dst string) func(query, iterator) inter
 	}
 }
 
+// regexpReplacement converts XPath escapes and group references in one pass.
+// Go's regexp package uses $$ for a literal dollar and needs braces to
+// separate a group from any text that follows it.
+func regexpReplacement(s string, groups int) string {
+	if !strings.ContainsAny(s, `\$`) {
+		return s
+	}
+	b := newStringBuilder()
+	b.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) && (s[i+1] == '\\' || s[i+1] == '$') {
+			i++
+			if s[i] == '$' {
+				b.WriteByte('$')
+			}
+			b.WriteByte(s[i])
+			continue
+		}
+		if s[i] != '$' || i+1 == len(s) || s[i+1] < '0' || s[i+1] > '9' {
+			b.WriteByte(s[i])
+			continue
+		}
+		// A single digit always belongs to the reference, even for a
+		// missing group. Read more digits as long as the group exists.
+		// With two groups, $23 means group 2 followed by a literal 3.
+		i++
+		n := int(s[i] - '0')
+		for i+1 < len(s) && s[i+1] >= '0' && s[i+1] <= '9' {
+			next := n*10 + int(s[i+1]-'0')
+			if next > 9 && next > groups {
+				break
+			}
+			n = next
+			i++
+		}
+		if n <= groups {
+			b.WriteString("${")
+			b.WriteString(strconv.Itoa(n))
+			b.WriteByte('}')
+		}
+	}
+	return b.String()
+}
+
 // replaceFunc is XPath functions replace() function returns a replaced string.
 func replaceFunc(arg1, arg2, arg3 query) func(query, iterator) interface{} {
 	return func(_ query, t iterator) interface{} {
@@ -672,12 +716,7 @@ func replaceFunc(arg1, arg2, arg3 query) func(query, iterator) interface{} {
 			panic(fmt.Errorf("replace() function second argument is not a valid regexp pattern, err: %s", err.Error()))
 		}
 
-		// replace all $i to ${i} for golang regexp.Expand
-		for idx := e.NumSubexp(); idx >= 0; idx-- {
-			dst = strings.ReplaceAll(dst, fmt.Sprintf("$%d", idx), fmt.Sprintf("${%d}", idx))
-		}
-
-		return e.ReplaceAllString(str, dst)
+		return e.ReplaceAllString(str, regexpReplacement(dst, e.NumSubexp()))
 	}
 }
 
