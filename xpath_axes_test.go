@@ -455,6 +455,46 @@ func TestReverseAxisGroupPosition(t *testing.T) {
 	test_xpath_elements(t, employee_example, `//employee[@id=3]/preceding-sibling::*[1]`, 8)
 }
 
+func TestNestedInputGroupPosition(t *testing.T) {
+	// The children, parents and following siblings of nested or unordered
+	// nodes are not selected in document order, but a predicate on the
+	// parenthesized expression counts them in document order.
+	/*
+		<r>
+			<div>
+				<div><p k="1"/><p/></div>
+				<p/>
+			</div>
+			<p/>
+		</r>
+	*/
+	doc := createElement(0, "", createElement(1, "r",
+		createElement(2, "div",
+			createElement(3, "div", createElementAttr(4, "p", map[string]string{"k": "1"}), createElement(5, "p")),
+			createElement(6, "p")),
+		createElement(7, "p")))
+	test_xpath_elements(t, doc, `(//div/p)[1]`, 4)
+	test_xpath_elements(t, doc, `(//div/p)[2]`, 5)
+	test_xpath_elements(t, doc, `(//div/p)[last()]`, 6)
+	test_xpath_elements(t, doc, `(//div/p)[position()<3]`, 4, 5)
+	test_xpath_elements(t, doc, `(//div/p)`, 4, 5, 6)
+	test_xpath_elements(t, doc, `((//div/p))[1]`, 4)
+	test_xpath_elements(t, doc, `(//*/p[not(@k)])[1]`, 5)
+	test_xpath_elements(t, doc, `(//*/p/self::p)[last()]`, 7)
+	test_xpath_elements(t, doc, `(//p/..)[1]`, 1)
+	test_xpath_elements(t, doc, `(//p/parent::*)[2]`, 2)
+	test_xpath_elements(t, doc, `(//*/following-sibling::p)[1]`, 5)
+	test_xpath_elements(t, doc, `//*[(.//div/p | .//none)[1][@k]]`, 1, 2)
+	test_xpath_elements(t, doc, `//*[(.//*/p)[1][@k]]`, 1, 2)
+	// Without the parentheses, the predicate counts the children of each div.
+	test_xpath_elements(t, doc, `//div/p[1]`, 4, 6)
+	// These are selected in document order.
+	test_xpath_elements(t, doc, `(//p)[1]`, 4)
+	test_xpath_elements(t, doc, `(/r/div/p)[1]`, 6)
+	test_xpath_elements(t, doc, `(//div//p)[3]`, 6)
+	test_xpath_values(t, doc, `(//div/p/@k)[1]`, "1")
+}
+
 func TestScalarReverseAxisResetsPerContext(t *testing.T) {
 	doc := createNode("", RootNode)
 	root := doc.createChildNode("root", ElementNode)
