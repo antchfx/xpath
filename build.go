@@ -869,7 +869,8 @@ func (b *builder) processNode(root node, flags flag, props *builderProp) (q quer
 		if err != nil {
 			return
 		}
-		q = &groupQuery{Input: q}
+		ordered, _ := selectionOrder(q)
+		q = &groupQuery{Input: q, Unordered: !ordered}
 		if !b.pinStep {
 			b.firstInput = q
 		}

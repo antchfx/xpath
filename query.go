@@ -1199,23 +1199,27 @@ func (c *constantQuery) Properties() queryProp {
 
 type groupQuery struct {
 	posit int
-	// buffer holds the nodes of a reverse-axis Input in document order.
+	// buffer holds the nodes of Input in document order, if Unordered is set.
 	buffer []NodeNavigator
 	read   bool
 
 	Input query
+	// Unordered reports whether Input can return its nodes in another order.
+	Unordered bool
 }
 
 func (g *groupQuery) Select(t iterator) NodeNavigator {
 	var node NodeNavigator
-	if g.Input.Properties()&queryProps.Reverse != 0 {
+	if g.Unordered {
 		// A predicate on the group counts positions in document order
-		// (XPath 1.0 section 3.3), so read the whole reverse axis first.
+		// (XPath 1.0 section 3.3), so read the whole input first.
 		if !g.read {
 			for n := g.Input.Select(t); n != nil; n = g.Input.Select(t) {
 				g.buffer = append(g.buffer, n.Copy())
 			}
-			g.buffer = sortAndDedupNodes(g.buffer)
+			if !inDocumentOrder(g.buffer) {
+				g.buffer = sortAndDedupNodes(g.buffer)
+			}
 			g.read = true
 		}
 		if g.posit < len(g.buffer) {
@@ -1238,7 +1242,7 @@ func (g *groupQuery) Evaluate(t iterator) interface{} {
 }
 
 func (g *groupQuery) Clone() query {
-	return &groupQuery{Input: g.Input.Clone()}
+	return &groupQuery{Input: g.Input.Clone(), Unordered: g.Unordered}
 }
 
 func (g *groupQuery) ValueType() resultType {
@@ -1798,6 +1802,98 @@ func getNodeOrderKey(n NodeNavigator) []int {
 		key[i], key[j] = key[j], key[i]
 	}
 	return key
+}
+
+// inDocumentOrder reports whether nodes are distinct and in document order.
+// Unlike sorting, it only walks forward over the siblings between two nodes,
+// so it is cheap for nodes that are in order, which is the usual case.
+func inDocumentOrder(nodes []NodeNavigator) bool {
+	var prev []NodeNavigator
+	for _, node := range nodes {
+		// path holds the ancestors of node, from the root down to node.
+		path := []NodeNavigator{node.Copy()}
+		for n := node.Copy(); n.MoveToParent(); {
+			path = append(path, n.Copy())
+		}
+		for i, j := 0, len(path)-1; i < j; i, j = i+1, j-1 {
+			path[i], path[j] = path[j], path[i]
+		}
+		if prev != nil && !pathPrecedes(prev, path) {
+			return false
+		}
+		prev = path
+	}
+	return true
+}
+
+// pathPrecedes reports whether the last node of path a comes before the last
+// node of path b in document order.
+func pathPrecedes(a, b []NodeNavigator) bool {
+	i := 0
+	for i < len(a) && i < len(b) && nodeID(a[i]) == nodeID(b[i]) {
+		i++
+	}
+	if i == len(a) || i == len(b) {
+		// An ancestor comes before its descendants.
+		return len(a) < len(b)
+	}
+	if a[i].NodeType() == AttributeNode {
+		return true
+	}
+	if b[i].NodeType() == AttributeNode {
+		return false
+	}
+	n, id := a[i].Copy(), nodeID(b[i])
+	for n.MoveToNext() {
+		if nodeID(n) == id {
+			return true
+		}
+	}
+	return false
+}
+
+// selectionOrder reports whether q is known to return its nodes in document
+// order, and whether they are known to be flat: no node is an ancestor of
+// another one. The children of nested nodes are not in document order. In
+// //div/p, the p elements after an inner div come before the ones inside it.
+func selectionOrder(q query) (ordered, flat bool) {
+	switch q := q.(type) {
+	case *contextQuery, *absoluteQuery:
+		return true, true
+	case *childQuery:
+		ordered, flat = selectionOrder(q.Input)
+		return ordered && flat, flat
+	case *cachedChildQuery:
+		ordered, flat = selectionOrder(q.Input)
+		return ordered && flat, flat
+	case *attributeQuery:
+		ordered, _ = selectionOrder(q.Input)
+		return ordered, true
+	case *selfQuery:
+		return selectionOrder(q.Input)
+	case *filterQuery:
+		return selectionOrder(q.Input)
+	case *bufferedQuery:
+		return selectionOrder(q.Input)
+	case *descendantQuery:
+		ordered, _ = selectionOrder(q.Input)
+		return ordered, false
+	case *descendantOverDescendantQuery:
+		ordered, _ = selectionOrder(q.Input)
+		return ordered, false
+	case *groupQuery:
+		_, flat = selectionOrder(q.Input)
+		return true, flat
+	case *followingQuery:
+		// Only a single node is sure to have its following nodes in order.
+		_, ordered = q.Input.(*contextQuery)
+		return ordered, false
+	case *ancestorQuery, *precedingQuery, *parentQuery:
+		return false, false
+	}
+	// A union and a mergeQuery sort their nodes. The other queries do not
+	// select nodes, or have an order of their own, like reverse().
+	return true, false
 }
 
 // firstNodeInDocumentOrder applies the XPath scalar-conversion rule without
