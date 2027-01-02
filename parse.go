@@ -769,7 +769,7 @@ func (s *scanner) nextItem() bool {
 		if isDigit(s.curr) {
 			s.typ = itemNumber
 			s.numval = s.scanNumber()
-		} else if isName(s.curr) {
+		} else if isNameStart(s.curr) {
 			s.typ = itemName
 			s.name = s.scanName()
 			s.prefix = ""
@@ -787,7 +787,7 @@ func (s *scanner) nextItem() bool {
 					if s.curr == '*' {
 						s.nextChar()
 						s.name = "*"
-					} else if isName(s.curr) {
+					} else if isNameStart(s.curr) {
 						s.name = s.scanName()
 					} else {
 						panic(fmt.Sprintf("%s has an invalid qualified name.", s.text))
@@ -900,13 +900,17 @@ func (s *scanner) scanName() string {
 	return s.text[i : i+c]
 }
 
+// An NCName starts with a letter or underscore. The second table only applies after it.
+func isNameStart(r rune) bool {
+	return r != ':' && unicode.Is(first, r)
+}
+
 func isName(r rune) bool {
 	// '*' is not a name character (XPath 1.0 §3.7): a NCName immediately followed by '*'
 	// (e.g. `price*0.01`) must be scanned as name · MultiplyOperator · number, not as a single
 	// name "price*0.01". The '*' of a namespace wildcard (`prefix:*`) is handled explicitly in the
 	// scanner (the ':' branch, `if s.curr == '*'`), so dropping it here does not affect that case.
-	return string(r) != ":" && string(r) != "/" &&
-		(unicode.Is(first, r) || unicode.Is(second, r))
+	return isNameStart(r) || unicode.Is(second, r)
 }
 
 func isDigit(r rune) bool {

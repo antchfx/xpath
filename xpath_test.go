@@ -320,6 +320,20 @@ func TestCompileWithNS(t *testing.T) {
 	assertErr(t, err)
 }
 
+func TestCompileNameStart(t *testing.T) {
+	ns := map[string]string{"p": "urn:test"}
+	for _, expr := range []string{"//p:1item", "//p:-item", "//p:.item", "//p:\u0301item", "//\u0301item"} {
+		if _, err := CompileWithNS(expr, ns); err == nil {
+			t.Errorf("expected invalid name in %q", expr)
+		}
+	}
+	for _, expr := range []string{"//p:_item-1.2", "//p:e\u0301", "//p:*"} {
+		if _, err := CompileWithNS(expr, ns); err != nil {
+			t.Errorf("%q: %v", expr, err)
+		}
+	}
+}
+
 func TestNamespacePrefixQuery(t *testing.T) {
 	/*
 		<?xml version="1.0" encoding="UTF-8"?>
