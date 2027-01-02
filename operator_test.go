@@ -90,3 +90,34 @@ func TestXPathComparisons(t *testing.T) {
 		})
 	}
 }
+
+func TestNodeSetInequality(t *testing.T) {
+	doc := createNode("", RootNode)
+	root := doc.createChildNode("Root", ElementNode)
+	for _, value := range []string{"2", "2", "02"} {
+		root.createChildNode("Item", ElementNode).createChildNode(value, TextNode)
+	}
+
+	test_xpath_eval(t, doc, "/Root/Missing != /Root/Item", false)
+	test_xpath_eval(t, doc, "/Root/Item != /Root/Missing", false)
+	test_xpath_eval(t, doc, "/Root/Item != /Root/Item[1]", true)
+	test_xpath_eval(t, doc, "/Root/Item[1] != /Root/Item", true)
+	test_xpath_eval(t, doc, "/Root/Item != /Root/Item", true)
+	test_xpath_eval(t, doc, "/Root/Item[position() < 3] != /Root/Item[position() < 3]", false)
+}
+
+func BenchmarkNodeSetInequality(b *testing.B) {
+	doc := createNode("", RootNode)
+	root := doc.createChildNode("Root", ElementNode)
+	for i := 0; i < 256; i++ {
+		root.createChildNode("Item", ElementNode).createChildNode("same", TextNode)
+	}
+	expr := MustCompile("/Root/Item != /Root/Item")
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if expr.Evaluate(createNavigator(doc)) != false {
+			b.Fatal("all values are equal")
+		}
+	}
+}
