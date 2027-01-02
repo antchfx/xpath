@@ -154,13 +154,19 @@ func cmpNodeSetNodeSet(t iterator, op string, m, n interface{}) bool {
 			return false
 		}
 
+		value := x.Value()
 		for {
-			if cmpStringStringF(op, x.Value(), y.Value()) {
+			if cmpStringStringF(op, value, y.Value()) {
 				return true
 			}
 			if y = b.Select(t); y == nil {
 				break
 			}
+		}
+		if op == "!=" {
+			// Every node on the right has the first left node's value.
+			// Only a different value on the left can give an unequal pair.
+			return cmpNodeSetString(t, op, a, value)
 		}
 		// reset
 		b.Evaluate(t)
